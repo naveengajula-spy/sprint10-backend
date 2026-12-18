@@ -1,60 +1,57 @@
 const express = require('express');
-const router = express.Router();
+const multer = require('multer');
+const { v2: cloudinary } = require('cloudinary');
 const Post = require('../models/Post');
 
-// Top 3 Recent Posts
-router.get('/recent', async (req, res) => {
+const router = express.Router();
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+function uploadToCloudinary(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: 'sprint11' },
+      (err, result) => (err ? reject(err) : resolve(result))
+    );
+    stream.end(buffer);
+  });
+}
+
+router.get('/', async (req, res) => {
   try {
-    const posts = await Post.find().sort({ createdAt: -1 }).limit(3).populate('author', 'name email');
+    const posts = await Post.find().sort({ createdAt: -1 });
     res.json(posts);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Create Post
-router.post('/', async (req, res) => {
+router.post('/', upload.single('thumbnail'), async (req, res) => {
   try {
-    const post = await Post.create(req.body);
+    let thumbnailUrl = '';
+    if (req.file) {
+      const uploaded = await uploadToCloudinary(req.file.buffer);
+      thumbnailUrl = uploaded.secure_url;
+    }
+    const payload = {
+      title: req.body.title,
+      content: req.body.content,
+      thumbnailUrl,
+    };
+    if (req.body.author) payload.author = req.body.author;
+    const post = await Post.create(payload);
     res.status(201).json(post);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-// Get All Posts (with populate)
-router.get('/', async (req, res) => {
-  try {
-    const posts = await Post.find().populate('author', 'name email');
-    res.json(posts);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Get Single Post by ID
-router.get('/:id', async (req, res) => {
-  try {
-    const post = await Post.findById(req.params.id).populate('author', 'name email');
-    if (!post) return res.status(404).json({ error: 'Post not found' });
-    res.json(post);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Update Post
-router.put('/:id', async (req, res) => {
-  try {
-    const post = await Post.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-    if (!post) return res.status(404).json({ error: 'Post not found' });
-    res.json(post);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Delete Post
 router.delete('/:id', async (req, res) => {
   try {
     const post = await Post.findByIdAndDelete(req.params.id);

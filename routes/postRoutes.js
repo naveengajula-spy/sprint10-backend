@@ -23,15 +23,39 @@ function uploadToCloudinary(buffer) {
   });
 }
 
-router.get('/', async (req, res) => {
+// Top 3 recent posts
+// keep this above any '/:id' route, otherwise "recent" is read as an id
+router.get('/recent', async (req, res) => {
   try {
-    const posts = await Post.find().sort({ createdAt: -1 });
+    const posts = await Post.find().sort({ createdAt: -1 }).limit(3).populate('author', 'name email');
     res.json(posts);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// Get all posts, newest first
+router.get('/', async (req, res) => {
+  try {
+    const posts = await Post.find().sort({ createdAt: -1 }).populate('author', 'name email');
+    res.json(posts);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get one post
+router.get('/:id', async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id).populate('author', 'name email');
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    res.json(post);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Create a post (image is optional)
 router.post('/', upload.single('thumbnail'), async (req, res) => {
   try {
     let thumbnailUrl = '';
@@ -52,6 +76,21 @@ router.post('/', upload.single('thumbnail'), async (req, res) => {
   }
 });
 
+// Update a post
+router.put('/:id', async (req, res) => {
+  try {
+    const post = await Post.findByIdAndUpdate(req.params.id, req.body, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    res.json(post);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Delete a post
 router.delete('/:id', async (req, res) => {
   try {
     const post = await Post.findByIdAndDelete(req.params.id);
